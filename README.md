@@ -56,6 +56,22 @@ Aplikasi manajemen finansial, akuntansi terpadu, dan operasional bisnis berbasis
 
 ---
 
+## 💰 Panduan Pemantauan Saldo & Rekonsiliasi Kas
+
+Untuk memastikan akurasi finansial dan transparansi dana riil, aplikasi menyediakan beberapa titik pengecekan saldo:
+
+1. **Dashboard Utama (`/`) — Real Saldo Instan**:
+   * **Widget Kas & Bank / Uang Terkumpul**: Menampilkan saldo kumulatif seluruh kas dan rekening aktif secara real-time.
+   * **Rincian Rekening**: Menampilkan chip saldo riil masing-masing rekening kas tunai, bank (BCA, Mandiri, dll.), dan e-wallet.
+2. **Laporan Buku Besar (`/buku-besar`) — Saldo Akhir & Mutasi Transaksi**:
+   * Memantau saldo akhir berjalan (*running balance*) dari masing-masing akun buku besar (Kas, Bank, Piutang, Hutang) lengkap dengan rincian debit/kredit per transaksi.
+3. **Laporan Neraca (`/neraca`) — Posisi Likuiditas & Aset**:
+   * Melihat total saldo akhir pos Kas & Setara Kas, Piutang Usaha, dan Persediaan Barang pada tanggal cut-off tertentu.
+4. **Laporan Arus Kas (`/arus-kas`) — Mutasi Masuk & Keluar**:
+   * Menyajikan ringkasan Saldo Awal, Arus Kas Masuk, Arus Kas Keluar, dan **Saldo Akhir Kas & Bank** pada penutupan periode.
+
+---
+
 ## 📖 Dokumentasi External API
 
 Dokumentasi interaktif dapat dibuka langsung di:
