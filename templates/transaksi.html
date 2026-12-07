@@ -105,6 +105,12 @@
             <td class="text-end text-rp fw-semibold">{{ r.total|rp }}</td>
             <td class="text-end pe-3">
               <div class="d-flex gap-1 justify-content-end">
+                {% if r.bukti_file %}
+                <button type="button" class="btn btn-outline-primary btn-xs" title="Lihat Bukti"
+                        onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti {{ r.nomor_tx or ('#' ~ r.id) }}')">
+                  <i class="fas fa-paperclip"></i>
+                </button>
+                {% endif %}
                 <a href="/transaksi/{{ r.id }}" class="btn btn-outline-secondary btn-xs" title="Detail">
                   <i class="fas fa-eye"></i>
                 </a>

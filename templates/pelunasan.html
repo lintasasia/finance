@@ -11,7 +11,7 @@
     <span class="section-title">Input Pelunasan Hutang / Piutang</span>
   </div>
   <div class="card-body">
-  <form method="POST">
+  <form method="POST" enctype="multipart/form-data">
     <div class="row g-3">
 
       <!-- Jenis -->
@@ -126,6 +126,12 @@
       <div class="col-md-6">
         <label class="form-label fw-semibold">Catatan</label>
         <input type="text" name="catatan" class="form-control" placeholder="Catatan pembayaran...">
+      </div>
+
+      <div class="col-12">
+        <label class="form-label fw-semibold">Unggah Bukti Pembayaran <span class="text-muted fw-normal">(Opsional)</span></label>
+        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
       </div>
 
       <div class="col-12 d-flex gap-2 justify-content-end">

@@ -14,7 +14,7 @@
         <i class="fas fa-receipt me-2 text-success"></i>Form Pembayaran Hutang Pajak, BPJS, dan Gaji
       </div>
       <div class="card-body">
-        <form method="POST">
+        <form method="POST" enctype="multipart/form-data">
           <div class="row g-3">
             <div class="col-md-4">
               <label class="form-label small">Tanggal Bayar <span class="text-danger">*</span></label>
@@ -85,6 +85,11 @@
                 <option value="{{ k.kode }}">{{ k.kode }} - {{ k.nama }}</option>
                 {% endfor %}
               </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Unggah Bukti Setor / BPN / NTPN <span class="text-muted">(Opsional)</span></label>
+              <input type="file" name="bukti_file" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf">
+              <div class="form-text" style="font-size:.72rem">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
             </div>
           </div>
           <hr class="my-3">

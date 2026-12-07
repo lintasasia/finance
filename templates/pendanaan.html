@@ -18,7 +18,7 @@
   </li>
 </ul>
 
-<form method="POST">
+<form method="POST" enctype="multipart/form-data">
   <input type="hidden" name="sumber" id="sumberInput" value="modal">
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
@@ -109,6 +109,12 @@
           </div>
         </div>
 
+        <div class="col-12">
+          <label class="form-label fw-semibold">Unggah Bukti Pendanaan <span class="text-muted fw-normal">(Opsional)</span></label>
+          <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+          <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+        </div>
+
         <div class="col-12 d-flex gap-2 justify-content-end">
           <a href="/" class="btn btn-outline-secondary">Batal</a>
           <button type="submit" class="btn btn-success">
@@ -148,6 +154,12 @@
             </td>
             <td class="text-end text-rp fw-semibold">{{ r.nominal|rp }}</td>
             <td class="text-end pe-3">
+              {% if r.bukti_file %}
+              <button type="button" class="btn btn-xs btn-outline-primary me-1" title="Lihat Bukti"
+                      onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti Pendanaan')">
+                <i class="fas fa-paperclip"></i>
+              </button>
+              {% endif %}
               <form method="POST" action="/pendanaan/{{ r.id }}/hapus" class="d-inline"
                     onsubmit="return confirm('Hapus data pendanaan ini? Efek kas{% if r.sumber!='modal' %} dan hutang{% endif %} akan dibatalkan.')">
                 <button class="btn btn-xs btn-outline-danger" title="Hapus"><i class="fas fa-trash"></i></button>

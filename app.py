@@ -146,6 +146,81 @@ def _upload_dir():
     os.makedirs(d, exist_ok=True)
     return d
 
+
+BUKTI_DIR = os.path.join(_DATA, 'bukti')
+os.makedirs(BUKTI_DIR, exist_ok=True)
+BUKTI_ALLOWED_EXT = {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}
+BUKTI_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _bukti_dir():
+    """Folder bukti transaksi/pembayaran (dilayani hanya lewat route /bukti/ yang wajib login)."""
+    kode = _demo_sektor_aktif()
+    if not kode:
+        os.makedirs(BUKTI_DIR, exist_ok=True)
+        return BUKTI_DIR
+    d = os.path.join(DEMO_SEKTOR_DIR, kode, 'bukti')
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _bukti_cocok_magic(ext, header):
+    if ext in ('.jpg', '.jpeg'):
+        return header[:3] == b'\xff\xd8\xff'
+    if ext == '.png':
+        return header[:8] == b'\x89PNG\r\n\x1a\n'
+    if ext == '.webp':
+        return header[:4] == b'RIFF' and header[8:12] == b'WEBP'
+    if ext == '.pdf':
+        return header[:5] == b'%PDF-'
+    return False
+
+
+def _simpan_bukti_upload(file_storage, required=False, prefix='bukti'):
+    """Validasi & simpan file bukti pembayaran (JPG/PNG/WEBP/PDF, maks 5 MB).
+    Mengembalikan nama file tersimpan (relatif terhadap _bukti_dir()), atau '' jika opsional & kosong.
+    """
+    if not file_storage or not (file_storage.filename or '').strip():
+        if required:
+            raise ValueError('Bukti pembayaran/pengeluaran wajib diunggah (JPG, PNG, WEBP, atau PDF, maks. 5 MB).')
+        return ''
+    orig = os.path.basename(file_storage.filename.strip())
+    ext = os.path.splitext(orig)[1].lower()
+    if ext not in BUKTI_ALLOWED_EXT:
+        raise ValueError('Format bukti tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.')
+    stream = file_storage.stream
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    if size <= 0:
+        raise ValueError('File bukti kosong atau tidak terbaca.')
+    if size > BUKTI_MAX_BYTES:
+        mb = f'{size / (1024 * 1024):.1f}'.replace('.', ',')
+        raise ValueError(f'Ukuran file bukti ({mb} MB) melebihi batas maksimal 5 MB.')
+    header = stream.read(16)
+    stream.seek(0)
+    if not _bukti_cocok_magic(ext, header):
+        raise ValueError('Isi file tidak sesuai format gambar (JPG/PNG/WEBP) atau PDF yang valid.')
+    safe_prefix = ''.join(c for c in (prefix or 'bukti').lower() if c.isalnum() or c in ('_', '-'))[:20] or 'bukti'
+    fname = f"{safe_prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}{ext}"
+    dest = os.path.join(_bukti_dir(), fname)
+    file_storage.save(dest)
+    return fname
+
+
+def _hapus_bukti_file(fname):
+    if not fname:
+        return
+    clean = os.path.basename(fname)
+    if clean != fname:
+        return
+    p = os.path.join(_bukti_dir(), clean)
+    try:
+        if os.path.isfile(p):
+            os.remove(p)
+    except OSError:
+        pass
+
 # ── PEMULIHAN PASSWORD (khusus aplikasi desktop) ──────────────────────
 # Banyak pengguna desktop lupa password dan datanya jadi tidak bisa dibuka
 # sama sekali, padahal file finansial.db ada di komputer mereka sendiri.
@@ -1350,6 +1425,12 @@ def init_db():
         # Status pembayaran gaji untuk portal Karir/HRMS eksternal
         "ALTER TABLE payroll ADD COLUMN status_bayar TEXT DEFAULT 'BELUM_DIBAYAR'",
         "ALTER TABLE payroll ADD COLUMN tanggal_bayar TEXT",
+        # Bukti pembayaran/transaksi (opsional atau wajib sesuai modul)
+        "ALTER TABLE jurnal ADD COLUMN bukti_file TEXT DEFAULT ''",
+        "ALTER TABLE payroll ADD COLUMN bukti_bayar TEXT DEFAULT ''",
+        "ALTER TABLE payroll ADD COLUMN bayar_jurnal_id INTEGER",
+        "ALTER TABLE bayar_piutang ADD COLUMN bukti_file TEXT DEFAULT ''",
+        "ALTER TABLE bayar_hutang ADD COLUMN bukti_file TEXT DEFAULT ''",
     ]:
         try:
             conn.execute(col_sql)
@@ -2182,6 +2263,15 @@ def login_required(f):
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     return decorated
+
+
+@app.route('/bukti/<path:filename>')
+@login_required
+def _serve_bukti(filename):
+    clean = os.path.basename(filename or '')
+    if not clean or clean != filename:
+        abort(404)
+    return _send_from_dir(_bukti_dir(), clean, as_attachment=False)
 
 def admin_required(f):
     @wraps(f)
@@ -3320,7 +3410,7 @@ def backfill_asset_journal_links(conn):
             linked += 1
     return linked
 
-def insert_jurnal(conn, tanggal, keterangan, kategori, tipe_tx, entries, pihak=''):
+def insert_jurnal(conn, tanggal, keterangan, kategori, tipe_tx, entries, pihak='', bukti_file=''):
     if not is_valid_iso_date(tanggal):
         raise ValueError('Tanggal jurnal tidak valid.')
     prepared = []
@@ -3348,8 +3438,8 @@ def insert_jurnal(conn, tanggal, keterangan, kategori, tipe_tx, entries, pihak='
 
     nomor_tx = next_nomor_tx(conn, tanggal)
     cur = conn.execute(
-        "INSERT INTO jurnal(tanggal,keterangan,kategori,tipe_tx,pihak,nomor_tx) VALUES(?,?,?,?,?,?)",
-        (tanggal, keterangan, kategori, tipe_tx, (pihak or '').strip(), nomor_tx)
+        "INSERT INTO jurnal(tanggal,keterangan,kategori,tipe_tx,pihak,nomor_tx,bukti_file) VALUES(?,?,?,?,?,?,?)",
+        (tanggal, keterangan, kategori, tipe_tx, (pihak or '').strip(), nomor_tx, (bukti_file or '').strip())
     )
     jid = cur.lastrowid
     conn.executemany(
@@ -9708,6 +9798,14 @@ def pemasukan():
                 flash(str(ex), 'danger')
                 return redirect(url_for('pemasukan'))
 
+        try:
+            _bukti_pm = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pemasukan')
+        except ValueError as ex:
+            conn.rollback()
+            return _reject_form(conn, str(ex), 'pemasukan')
+        if _bukti_pm:
+            conn.execute("UPDATE jurnal SET bukti_file=? WHERE id=?", (_bukti_pm, jid))
+
         if proyek_id:
             conn.execute("UPDATE jurnal SET proyek_id=? WHERE id=?", (proyek_id, jid))
         add_log(conn, 'Pemasukan dicatat', f"{keterangan} | {tanggal}", 'INPUT')
@@ -9845,14 +9943,20 @@ def pendanaan():
         if nominal <= 0:
             return _reject_form(conn, 'Nominal pendanaan harus lebih dari 0.', 'pendanaan')
 
+        try:
+            _bukti_pd = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pendanaan')
+        except ValueError as ex:
+            return _reject_form(conn, str(ex), 'pendanaan')
+
         if sumber == 'modal':
             # Setoran pemilik: Dr Kas/Bank, Cr Modal Pemilik (3100)
             ket = keterangan or 'Setoran Modal Pemilik'
             try:
                 jid = insert_jurnal(conn, tanggal, ket, 'PENDANAAN', 'PENDANAAN', [
                     (akun_kas_kode, nominal, 0), ('3100', 0, nominal)
-                ])
+                ], bukti_file=_bukti_pd)
             except ValueError as ex:
+                _hapus_bukti_file(_bukti_pd)
                 return _reject_form(conn, f'Setoran modal gagal disimpan: {ex}', 'pendanaan')
             add_log(conn, 'Pendanaan: setoran modal', f"Rp {nominal:,.0f} | {tanggal}", 'MODAL')
             conn.commit(); conn.close()
@@ -9864,21 +9968,24 @@ def pendanaan():
             akun_liab = _pilih_akun_tagihan(conn, 'HUTANG', request.form.get('akun_hutang', ''),
                                             default='2200', lama='2200')
         except ValueError as ex:
+            _hapus_bukti_file(_bukti_pd)
             return _reject_form(conn, f'Akun liabilitas (sumber pinjaman) tidak valid. {ex}', 'pendanaan')
         kreditur = (request.form.get('kreditur', '') or '').strip() or 'Kreditur'
         jt  = request.form.get('jatuh_tempo') or None
         if not is_valid_optional_iso_date(jt):
+            _hapus_bukti_file(_bukti_pd)
             return _reject_form(conn, 'Tanggal jatuh tempo tidak valid.', 'pendanaan')
         ket = keterangan or f'Pinjaman dari {kreditur}'
         try:
             jid = insert_jurnal(conn, tanggal, ket, 'PENDANAAN', 'PENDANAAN', [
                 (akun_kas_kode, nominal, 0), (akun_liab, 0, nominal)
-            ], pihak=kreditur)
+            ], pihak=kreditur, bukti_file=_bukti_pd)
             conn.execute(
                 "INSERT INTO hutang(tanggal,jatuh_tempo,pemasok,keterangan,jumlah,jurnal_id,akun_kode) VALUES(?,?,?,?,?,?,?)",
                 (tanggal, jt, kreditur, ket, nominal, jid, akun_liab)
             )
         except (ValueError, sqlite3.Error) as ex:
+            _hapus_bukti_file(_bukti_pd)
             return _reject_form(conn, f'Pinjaman gagal disimpan: {ex}', 'pendanaan')
         add_log(conn, 'Pendanaan: pinjaman', f"Rp {nominal:,.0f} | {kreditur} | {tanggal}", 'INPUT')
         conn.commit(); conn.close()
@@ -9892,7 +9999,7 @@ def pendanaan():
         WHERE j.tipe_tx='PENDANAAN' AND a.is_rekening=1 AND d.debit>0""").fetchone()[0]
     pg = paginate_meta(page, n_rows)
     riwayat = conn.execute("""
-        SELECT j.id, j.tanggal, j.keterangan, j.pihak,
+        SELECT j.id, j.tanggal, j.keterangan, j.pihak, j.bukti_file,
                COALESCE(SUM(d.debit),0) AS nominal,
                CASE WHEN EXISTS(
                    SELECT 1 FROM detail_jurnal d2 JOIN akun a2 ON a2.id=d2.akun_id
@@ -9965,6 +10072,11 @@ def transfer_rekening():
         if akun_asal == akun_tujuan:
             return _reject_form(conn, 'Rekening asal dan tujuan tidak boleh sama.', 'transfer_rekening')
 
+        try:
+            _bukti_trf = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='transfer')
+        except ValueError as ex:
+            return _reject_form(conn, str(ex), 'transfer_rekening')
+
         asal = conn.execute("SELECT kode,nama FROM akun WHERE kode=?", (akun_asal,)).fetchone()
         tujuan = conn.execute("SELECT kode,nama FROM akun WHERE kode=?", (akun_tujuan,)).fetchone()
         ket = keterangan or f"Transfer rekening: {asal['nama']} ke {tujuan['nama']}"
@@ -9973,7 +10085,7 @@ def transfer_rekening():
             entries.append(('6150', biaya_admin, 0))
         entries.append((akun_asal, 0, nominal + biaya_admin))
 
-        jid = insert_jurnal(conn, tanggal, ket, 'OPERASIONAL', 'TRANSFER', entries)
+        jid = insert_jurnal(conn, tanggal, ket, 'OPERASIONAL', 'TRANSFER', entries, bukti_file=_bukti_trf)
         conn.execute("UPDATE jurnal SET tx_meta=? WHERE id=?", (json.dumps({
             'tipe': 'TRANSFER_REKENING',
             'akun_asal': akun_asal,
@@ -9992,7 +10104,7 @@ def transfer_rekening():
     n_rows = conn.execute("SELECT COUNT(*) FROM jurnal WHERE tipe_tx='TRANSFER'").fetchone()[0]
     pg = paginate_meta(page, n_rows)
     riwayat = conn.execute("""
-        SELECT j.id, j.nomor_tx, j.tanggal, j.keterangan,
+        SELECT j.id, j.nomor_tx, j.tanggal, j.keterangan, j.bukti_file,
                (SELECT a.kode || ' - ' || a.nama
                 FROM detail_jurnal d JOIN akun a ON a.id=d.akun_id
                 WHERE d.jurnal_id=j.id AND a.is_rekening=1 AND d.kredit>0
@@ -10524,6 +10636,18 @@ def _proses_pengeluaran(conn, ep):
                 if _no_invoice: _m['no_invoice_supplier'] = _no_invoice
                 if _no_faktur:  _m['no_faktur_pajak'] = _no_faktur
                 conn.execute("UPDATE jurnal SET tx_meta=? WHERE id=?", (json.dumps(_m), jid))
+
+        try:
+            _bukti_pg = _simpan_bukti_upload(
+                request.files.get('bukti_file'),
+                required=(ep == 'pengeluaran'),
+                prefix=ep
+            )
+        except ValueError as ex:
+            conn.rollback()
+            return _reject_form(conn, str(ex), ep)
+        if _bukti_pg and jid:
+            conn.execute("UPDATE jurnal SET bukti_file=? WHERE id=?", (_bukti_pg, jid))
 
         add_log(conn, 'Pengeluaran dicatat', f"{keterangan} | {tanggal} | {kategori}", 'INPUT')
         conn.commit(); conn.close()
@@ -11892,11 +12016,15 @@ def pelunasan():
                 return _reject_form(conn, 'Nominal pengembalian harus lebih dari 0.', 'pelunasan')
             if nominal > sisa + 0.01:
                 return _reject_form(conn, f'Nominal melebihi sisa pinjaman Rp {sisa:,.0f}.', 'pelunasan')
+            try:
+                _bukti_pl = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pelunasan')
+            except ValueError as ex:
+                return _reject_form(conn, str(ex), 'pelunasan')
             # Keterangan JANGAN berprefix "Pelunasan piutang: " — prefix itu dipakai
             # backfill_payment_journal_links utk mencocokkan bayar_piutang lama.
             insert_jurnal(conn, tanggal, f"Pengembalian pinjaman karyawan: {nama_kar}",
                           'OPERASIONAL', 'PELUNASAN',
-                          [(akun_kas_kode, nominal, 0), ('1160', 0, nominal)], pihak=nama_kar)
+                          [(akun_kas_kode, nominal, 0), ('1160', 0, nominal)], pihak=nama_kar, bukti_file=_bukti_pl)
             add_log(conn, 'Pengembalian pinjaman karyawan',
                     f"{nama_kar} | Rp {nominal:,.0f} | {tanggal}", 'INPUT')
             conn.commit(); conn.close()
@@ -11921,15 +12049,22 @@ def pelunasan():
             return _reject_form(conn, 'Tanggal pelunasan tidak valid.', 'pelunasan')
         if not is_rekening_kode(conn, akun_kas_kode):
             return _reject_form(conn, 'Rekening kas/bank tidak valid.', 'pelunasan')
+        try:
+            _bukti_pl = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pelunasan')
+        except ValueError as ex:
+            return _reject_form(conn, str(ex), 'pelunasan')
 
         if jenis == 'PIUTANG':
             p = conn.execute("SELECT * FROM piutang WHERE id=?", (rid,)).fetchone()
             if not p:
+                _hapus_bukti_file(_bukti_pl)
                 return _reject_form(conn, 'Piutang tidak ditemukan.', 'pelunasan')
             sisa = float(p['jumlah'] or 0) - float(p['terbayar'] or 0)
             if nominal > sisa + 0.01:
+                _hapus_bukti_file(_bukti_pl)
                 return _reject_form(conn, f'Nominal pelunasan melebihi sisa piutang Rp {sisa:,.0f}.', 'pelunasan')
             if nominal <= 0:
+                _hapus_bukti_file(_bukti_pl)
                 conn.close(); flash('Piutang sudah lunas atau jumlah tidak valid.', 'warning')
                 return redirect(url_for('pelunasan'))
             try:
@@ -11939,13 +12074,14 @@ def pelunasan():
                     raise ValueError('Rekening penerimaan tidak boleh sama dengan akun piutang tagihan ini.')
                 payment_jid = insert_jurnal(conn, tanggal, f"Pelunasan piutang: {p['pelanggan']}", 'OPERASIONAL', 'PELUNASAN', [
                     (akun_kas_kode, nominal, 0), (akun_piutang, 0, nominal)
-                ])
+                ], bukti_file=_bukti_pl)
             except ValueError as ex:
+                _hapus_bukti_file(_bukti_pl)
                 conn.rollback(); conn.close()
                 flash(f'Gagal mencatat pelunasan piutang: {ex}', 'danger')
                 return redirect(url_for('pelunasan'))
-            conn.execute("INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id) VALUES(?,?,?,?,?)",
-                         (rid, tanggal, nominal, catatan, payment_jid))
+            conn.execute("INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id,bukti_file) VALUES(?,?,?,?,?,?)",
+                         (rid, tanggal, nominal, catatan, payment_jid, _bukti_pl))
             conn.execute("UPDATE piutang SET terbayar=terbayar+? WHERE id=?", (nominal, rid))
             update_piutang_status(conn, rid)
             _sync_invoice_from_piutang(conn, rid)
@@ -11954,24 +12090,28 @@ def pelunasan():
         else:
             h = conn.execute("SELECT * FROM hutang WHERE id=?", (rid,)).fetchone()
             if not h:
+                _hapus_bukti_file(_bukti_pl)
                 return _reject_form(conn, 'Hutang tidak ditemukan.', 'pelunasan')
             sisa = float(h['jumlah'] or 0) - float(h['terbayar'] or 0)
             if nominal > sisa + 0.01:
+                _hapus_bukti_file(_bukti_pl)
                 return _reject_form(conn, f'Nominal pelunasan melebihi sisa hutang Rp {sisa:,.0f}.', 'pelunasan')
             if nominal <= 0:
+                _hapus_bukti_file(_bukti_pl)
                 conn.close(); flash('Hutang sudah lunas atau jumlah tidak valid.', 'warning')
                 return redirect(url_for('pelunasan'))
             try:
                 akun_hutang = _akun_tagihan_siap(conn, h, 'HUTANG')
                 payment_jid = insert_jurnal(conn, tanggal, f"Pelunasan hutang: {h['pemasok']}", 'OPERASIONAL', 'PELUNASAN', [
                     (akun_hutang, nominal, 0), (akun_kas_kode, 0, nominal)
-                ])
+                ], bukti_file=_bukti_pl)
             except ValueError as ex:
+                _hapus_bukti_file(_bukti_pl)
                 conn.rollback(); conn.close()
                 flash(f'Gagal mencatat pelunasan hutang: {ex}. Pastikan akun COA untuk hutang ini masih ada di Bagan Akun.', 'danger')
                 return redirect(url_for('pelunasan'))
-            conn.execute("INSERT INTO bayar_hutang(hutang_id,tanggal,jumlah,catatan,jurnal_id) VALUES(?,?,?,?,?)",
-                         (rid, tanggal, nominal, catatan, payment_jid))
+            conn.execute("INSERT INTO bayar_hutang(hutang_id,tanggal,jumlah,catatan,jurnal_id,bukti_file) VALUES(?,?,?,?,?,?)",
+                         (rid, tanggal, nominal, catatan, payment_jid, _bukti_pl))
             conn.execute("UPDATE hutang SET terbayar=terbayar+? WHERE id=?", (nominal, rid))
             update_hutang_status(conn, rid)
             add_log(conn, 'Pelunasan hutang', f"{h['pemasok']} | Rp {nominal:,.0f} | {tanggal}", 'INPUT')
@@ -12128,16 +12268,21 @@ def piutang_bayar(id):
         conn.close(); flash('Piutang sudah lunas atau jumlah tidak valid.', 'warning')
         return redirect(url_for('piutang_list'))
     try:
+        _bukti_bp = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='piutang')
+    except ValueError as ex:
+        return _reject_form(conn, str(ex), 'piutang_list')
+    try:
         akun_piutang = _akun_tagihan_siap(conn, p, 'PIUTANG')
         if akun_piutang == akun_kas_kode:
             raise ValueError('Rekening penerimaan tidak boleh sama dengan akun piutang tagihan ini.')
         payment_jid = insert_jurnal(conn, tanggal, f"Pelunasan piutang: {p['pelanggan']}", 'OPERASIONAL', 'PELUNASAN', [
             (akun_kas_kode, jumlah, 0), (akun_piutang, 0, jumlah)
-        ])
+        ], bukti_file=_bukti_bp)
     except ValueError as ex:
+        _hapus_bukti_file(_bukti_bp)
         return _reject_form(conn, f'Gagal mencatat pembayaran piutang: {ex}', 'piutang_list')
-    conn.execute('INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id) VALUES(?,?,?,?,?)',
-                 (id, tanggal, jumlah, catatan, payment_jid))
+    conn.execute('INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id,bukti_file) VALUES(?,?,?,?,?,?)',
+                 (id, tanggal, jumlah, catatan, payment_jid, _bukti_bp))
     conn.execute('UPDATE piutang SET terbayar=terbayar+? WHERE id=?', (jumlah, id))
     update_piutang_status(conn, id)
     _sync_invoice_from_piutang(conn, id)
@@ -12390,16 +12535,21 @@ def hutang_bayar(id):
         conn.close(); flash('Hutang sudah lunas atau jumlah tidak valid.', 'warning')
         return redirect(url_for('hutang_list'))
     try:
+        _bukti_bh = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='hutang')
+    except ValueError as ex:
+        return _reject_form(conn, str(ex), 'hutang_list')
+    try:
         akun_hutang = _akun_tagihan_siap(conn, h, 'HUTANG')
         payment_jid = insert_jurnal(conn, tanggal, f"Pelunasan hutang: {h['pemasok']}", 'OPERASIONAL', 'PELUNASAN', [
             (akun_hutang, jumlah, 0), (akun_kas_kode, 0, jumlah)
-        ])
+        ], bukti_file=_bukti_bh)
     except ValueError as ex:
+        _hapus_bukti_file(_bukti_bh)
         conn.rollback(); conn.close()
         flash(f'Gagal mencatat pembayaran hutang: {ex}', 'danger')
         return redirect(url_for('hutang_list'))
-    conn.execute('INSERT INTO bayar_hutang(hutang_id,tanggal,jumlah,catatan,jurnal_id) VALUES(?,?,?,?,?)',
-                 (id, tanggal, jumlah, catatan, payment_jid))
+    conn.execute('INSERT INTO bayar_hutang(hutang_id,tanggal,jumlah,catatan,jurnal_id,bukti_file) VALUES(?,?,?,?,?,?)',
+                 (id, tanggal, jumlah, catatan, payment_jid, _bukti_bh))
     conn.execute('UPDATE hutang SET terbayar=terbayar+? WHERE id=?', (jumlah, id))
     update_hutang_status(conn, id)
     add_log(conn, 'Pelunasan hutang', f"{h['pemasok']} | Rp {jumlah:,.0f} | {tanggal}", 'INPUT')
@@ -14759,7 +14909,13 @@ def pajak_setor():
         entries.append((akun_kas_kode, 0, nominal))
 
         try:
-            jid = insert_jurnal(conn, tanggal, keterangan, 'OPERASIONAL', 'BAYAR', entries)
+            _bukti_pj = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pajak')
+        except ValueError as ex:
+            flash(str(ex), 'danger'); conn.close()
+            return redirect(url_for('pajak_setor'))
+
+        try:
+            jid = insert_jurnal(conn, tanggal, keterangan, 'OPERASIONAL', 'BAYAR', entries, bukti_file=_bukti_pj)
             add_log(conn, 'Pembayaran Hutang Pajak/Gaji',
                     f'{akun_nama} kas {nominal:,.0f}' +
                     (f' + offset 1180 {ppn_masukan_offset:,.0f}' if ppn_masukan_offset > 0 else ''),
@@ -14770,6 +14926,7 @@ def pajak_setor():
                 msg += f', PPN Masukan dikreditkan Rp {ppn_masukan_offset:,.0f}'
             flash(msg + '.', 'success')
         except ValueError as ex:
+            _hapus_bukti_file(_bukti_pj)
             conn.rollback()
             flash(str(ex), 'danger')
         conn.close()
@@ -16513,6 +16670,13 @@ def gaji_bayar(pid):
     if catatan_bayar:
         ket += f" ({catatan_bayar})"
 
+    try:
+        _bukti_gj = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='gaji')
+    except ValueError as ex:
+        conn.close()
+        flash(str(ex), 'danger')
+        return redirect(url_for('gaji_riwayat'))
+
     # Jurnal pelunasan Hutang Gaji:
     # Dr 2120 Hutang Gaji = gaji_bersih
     # Cr [akun_kas_kode]   = gaji_bersih
@@ -16522,17 +16686,18 @@ def gaji_bayar(pid):
     ]
 
     try:
-        j_id = insert_jurnal(conn, tanggal_bayar, ket, 'GAJI', 'PENGELUARAN', entries, pihak=p['nama_karyawan'])
+        j_id = insert_jurnal(conn, tanggal_bayar, ket, 'GAJI', 'PENGELUARAN', entries, pihak=p['nama_karyawan'], bukti_file=_bukti_gj)
     except ValueError as ex:
+        _hapus_bukti_file(_bukti_gj)
         conn.close()
         flash(f'Gagal membuat jurnal pembayaran: {ex}', 'danger')
         return redirect(url_for('gaji_riwayat'))
 
     conn.execute("""
         UPDATE payroll 
-        SET status_bayar = 'SUDAH_DIBAYAR', tanggal_bayar = ?
+        SET status_bayar = 'SUDAH_DIBAYAR', tanggal_bayar = ?, bukti_bayar = ?, bayar_jurnal_id = ?
         WHERE id = ?
-    """, (tanggal_bayar, pid))
+    """, (tanggal_bayar, _bukti_gj, j_id, pid))
     conn.commit()
 
     # Otomatis kirim (POST) data slip gaji langsung ke siCare HRMS
@@ -16573,7 +16738,7 @@ def gaji_batal_bayar(pid):
 
     conn.execute("""
         UPDATE payroll 
-        SET status_bayar = 'BELUM_DIBAYAR', tanggal_bayar = NULL
+        SET status_bayar = 'BELUM_DIBAYAR', tanggal_bayar = NULL, bukti_bayar = ''
         WHERE id = ?
     """, (pid,))
     conn.commit()
@@ -17702,7 +17867,7 @@ def _unsettle_invoice_on_unpaid(conn, inv):
             conn.execute("DELETE FROM bayar_piutang WHERE id=?", (b['id'],))
             update_piutang_status(conn, piutang['id'])
 
-def _apply_invoice_payment(conn, inv, piutang, amount, akun_kas, catatan):
+def _apply_invoice_payment(conn, inv, piutang, amount, akun_kas, catatan, bukti_file=''):
     """Catat pembayaran (mis. DP/uang muka) sebesar `amount` atas piutang invoice:
     Dr Kas/Bank, Cr akun piutang tagihan ini (1120 atau akun pilihan saat piutang lahir).
     Mengurangi sisa tagihan + update status invoice (SEBAGIAN/LUNAS mengikuti piutang).
@@ -17713,9 +17878,9 @@ def _apply_invoice_payment(conn, inv, piutang, amount, akun_kas, catatan):
         raise ValueError('Rekening penerima tidak boleh sama dengan akun piutang tagihan ini.')
     pay_jid = insert_jurnal(conn, tanggal, catatan, 'OPERASIONAL', 'PELUNASAN',
                             [(akun_kas, amount, 0), (akun_piutang, 0, amount)],
-                            pihak=(piutang['pelanggan'] or ''))
-    conn.execute("INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id) VALUES(?,?,?,?,?)",
-                 (piutang['id'], tanggal, amount, catatan, pay_jid))
+                            pihak=(piutang['pelanggan'] or ''), bukti_file=bukti_file)
+    conn.execute("INSERT INTO bayar_piutang(piutang_id,tanggal,jumlah,catatan,jurnal_id,bukti_file) VALUES(?,?,?,?,?,?)",
+                 (piutang['id'], tanggal, amount, catatan, pay_jid, bukti_file))
     conn.execute("UPDATE piutang SET terbayar=terbayar+? WHERE id=?", (amount, piutang['id']))
     update_piutang_status(conn, piutang['id'])
     _sync_invoice_from_piutang(conn, piutang['id'])
@@ -17760,11 +17925,18 @@ def invoice_bayar(id):
               'Masukkan maksimal sebesar sisa.', 'danger')
         return redirect(url_for('invoice_view', id=id))
     try:
+        _bukti_inv = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='invoice')
+    except ValueError as ex:
+        conn.close(); flash(str(ex), 'danger')
+        return redirect(url_for('invoice_view', id=id))
+    try:
         _apply_invoice_payment(conn, inv, piutang, amount, akun_kas,
-                               f"DP/Pembayaran invoice {inv['nomor']}: {piutang['pelanggan']}")
+                               f"DP/Pembayaran invoice {inv['nomor']}: {piutang['pelanggan']}",
+                               bukti_file=_bukti_inv)
         add_log(conn, 'Terima DP/pembayaran invoice', f"{inv['nomor']} | Rp {amount:,.0f}", 'INPUT')
         conn.commit()
     except Exception as ex:
+        _hapus_bukti_file(_bukti_inv)
         conn.rollback(); conn.close()
         flash(f'Gagal mencatat pembayaran: {ex}', 'danger')
         return redirect(url_for('invoice_view', id=id))
@@ -20188,9 +20360,16 @@ def transaksi_baru_form():
             akun_list = conn.execute('SELECT * FROM akun ORDER BY kode').fetchall()
             conn.close()
             return render_template('transaksi_form.html', akun_list=akun_list)
+        try:
+            _bukti_jr = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='jurnal')
+        except ValueError as ex:
+            flash(str(ex), 'danger')
+            akun_list = conn.execute('SELECT * FROM akun ORDER BY kode').fetchall()
+            conn.close()
+            return render_template('transaksi_form.html', akun_list=akun_list)
         cur = conn.execute(
-            'INSERT INTO jurnal(tanggal,keterangan,referensi,kategori,tipe_tx,nomor_tx) VALUES(?,?,?,?,?,?)',
-            (tanggal, keterangan, referensi, kategori, 'JURNAL', next_nomor_tx(conn, tanggal))
+            'INSERT INTO jurnal(tanggal,keterangan,referensi,kategori,tipe_tx,nomor_tx,bukti_file) VALUES(?,?,?,?,?,?,?)',
+            (tanggal, keterangan, referensi, kategori, 'JURNAL', next_nomor_tx(conn, tanggal), _bukti_jr)
         )
         jid = cur.lastrowid
         conn.executemany(
@@ -20650,14 +20829,36 @@ def transaksi_edit(id):
                                    edit=j, lines=lines, items=[],
                                    today=date.today().strftime('%Y-%m-%d'))
 
+        try:
+            _bukti_jr = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='jurnal')
+        except ValueError as ex:
+            flash(str(ex), 'danger')
+            lines = conn.execute("""
+                SELECT dj.*,a.kode,a.nama FROM detail_jurnal dj
+                JOIN akun a ON a.id=dj.akun_id WHERE dj.jurnal_id=?
+            """, (id,)).fetchall()
+            conn.close()
+            return render_template('transaksi_form.html', akun_list=akun_list,
+                                   edit=j, lines=lines, items=[],
+                                   today=date.today().strftime('%Y-%m-%d'))
+
         old_total = conn.execute(
             "SELECT COALESCE(SUM(debit),0) t FROM detail_jurnal WHERE jurnal_id=?", (id,)
         ).fetchone()['t']
         new_total = sum(debit for _akun, debit, _kredit in new_lines)
-        conn.execute(
-            'UPDATE jurnal SET tanggal=?,keterangan=?,referensi=?,kategori=? WHERE id=?',
-            (tanggal, keterangan, referensi, kategori, id)
-        )
+        if _bukti_jr:
+            _old_bf = j['bukti_file'] if 'bukti_file' in j.keys() else ''
+            conn.execute(
+                'UPDATE jurnal SET tanggal=?,keterangan=?,referensi=?,kategori=?,bukti_file=? WHERE id=?',
+                (tanggal, keterangan, referensi, kategori, _bukti_jr, id)
+            )
+            if _old_bf and _old_bf != _bukti_jr:
+                _hapus_bukti_file(_old_bf)
+        else:
+            conn.execute(
+                'UPDATE jurnal SET tanggal=?,keterangan=?,referensi=?,kategori=? WHERE id=?',
+                (tanggal, keterangan, referensi, kategori, id)
+            )
         conn.execute('DELETE FROM detail_jurnal WHERE jurnal_id=?', (id,))
         conn.executemany(
             'INSERT INTO detail_jurnal(jurnal_id,akun_id,debit,kredit) VALUES(?,?,?,?)',

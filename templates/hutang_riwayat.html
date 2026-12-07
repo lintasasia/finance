@@ -63,6 +63,7 @@
           <th>Tanggal Bayar</th>
           <th class="text-end">Jumlah</th>
           <th>Catatan</th>
+          <th>Bukti</th>
           <th>Jurnal</th>
         </tr>
       </thead>
@@ -73,10 +74,18 @@
           <td>{{ r.tanggal|tgl }}</td>
           <td class="text-end text-success fw-semibold text-rp">{{ r.jumlah|rp }}</td>
           <td class="text-muted">{{ r.catatan or '-' }}</td>
+          <td>
+            {% if r.bukti_file %}
+            <button type="button" class="btn btn-xs btn-outline-primary"
+                    onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti Pembayaran Hutang')">
+              <i class="fas fa-paperclip me-1"></i>Lihat
+            </button>
+            {% else %}-{% endif %}
+          </td>
           <td>{% if r.jurnal_id %}<a href="/transaksi/{{ r.jurnal_id }}" class="btn btn-xs btn-outline-secondary">Lihat</a>{% else %}-{% endif %}</td>
         </tr>
         {% else %}
-        <tr><td colspan="5" class="text-center text-muted py-4">Belum ada pembayaran</td></tr>
+        <tr><td colspan="6" class="text-center text-muted py-4">Belum ada pembayaran</td></tr>
         {% endfor %}
       </tbody>
       {% if riwayat %}

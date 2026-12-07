@@ -74,7 +74,7 @@
     <span class="section-title">Penjualan Barang &amp; Jasa</span>
   </div>
   <div class="card-body">
-  <form method="POST">
+  <form method="POST" enctype="multipart/form-data">
     <input type="hidden" name="mode" value="umum">
     <div class="row g-3">
       <div class="col-md-6">
@@ -510,6 +510,12 @@
         </div>
       </div>
 
+      <div class="col-12">
+        <label class="form-label fw-semibold">Unggah Bukti Pemasukan / Transfer <span class="text-muted fw-normal">(Opsional)</span></label>
+        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+      </div>
+
       <div class="col-12 d-flex gap-2 justify-content-end">
         <a href="/" class="btn btn-outline-secondary">Batal</a>
         <button type="submit" class="btn btn-success">
@@ -531,7 +537,7 @@
     <span class="section-title">Penjualan per Produk</span>
   </div>
   <div class="card-body">
-  <form method="POST" id="formProduk">
+  <form method="POST" id="formProduk" enctype="multipart/form-data">
     <input type="hidden" name="mode" value="produk">
     <div class="row g-3">
       <!-- Header fields -->
@@ -884,6 +890,12 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label fw-semibold">Unggah Bukti Pemasukan / Transfer <span class="text-muted fw-normal">(Opsional)</span></label>
+        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
       </div>
 
       <div class="col-12 d-flex gap-2 justify-content-end">

@@ -28,6 +28,12 @@
         <a href="{% if session.role in ('ADMIN','FINANCE','INVESTOR','DEMO') %}/transaksi{% else %}/daftar-transaksi{% endif %}" class="btn btn-outline-secondary btn-sm">
           <i class="fas fa-arrow-left me-1"></i>Kembali
         </a>
+        {% if j.bukti_file %}
+        <button type="button" class="btn btn-outline-primary btn-sm"
+                onclick="bukaPreviewBukti('/bukti/{{ j.bukti_file }}', 'Bukti {{ j.nomor_tx or ('#' ~ j.id) }}')">
+          <i class="fas fa-paperclip me-1"></i>Lihat Bukti
+        </button>
+        {% endif %}
         {% if is_sale and linked_invoice %}
         <a href="/invoice/{{ linked_invoice.id }}/cetak" target="_blank" class="btn btn-outline-primary btn-sm">
           <i class="fas fa-print me-1"></i>Cetak Invoice

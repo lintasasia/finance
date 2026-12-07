@@ -91,7 +91,7 @@
         {% if inv_terbayar > 0.01 %}<div style="font-size:.74rem;color:#15803d"><i class="fas fa-check-circle me-1"></i>Sudah dibayar: {{ inv_terbayar|rp }}</div>{% endif %}
       </div>
       {% if session.role in ('ADMIN','FINANCE') %}
-      <form method="POST" action="/invoice/{{ inv.id }}/bayar" class="d-flex flex-wrap align-items-end gap-2 ms-auto"
+      <form method="POST" action="/invoice/{{ inv.id }}/bayar" enctype="multipart/form-data" class="d-flex flex-wrap align-items-end gap-2 ms-auto"
             onsubmit="return confirm('Catat pembayaran/DP ini?\n\nJurnal: Dr Kas/Bank, Cr Piutang. Sisa tagihan berkurang.');">
         <div>
           <label class="form-label small fw-semibold mb-1">Terima DP / Pembayaran (Rp)</label>
@@ -102,6 +102,10 @@
           <select name="akun_kas" class="form-select form-select-sm" style="width:190px">
             {% for a in akun_kas %}<option value="{{ a.kode }}">{{ a.kode }} — {{ a.nama }}</option>{% endfor %}
           </select>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold mb-1">Bukti Bayar <span class="text-muted fw-normal">(Opsional)</span></label>
+          <input type="file" name="bukti_file" class="form-control form-control-sm" style="width:200px" accept=".jpg,.jpeg,.png,.webp,.pdf">
         </div>
         <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-hand-holding-dollar me-1"></i>Catat</button>
       </form>

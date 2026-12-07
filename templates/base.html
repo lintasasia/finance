@@ -3392,5 +3392,61 @@ document.addEventListener('DOMContentLoaded', function(){
   render();
 })();
 </script>
+<div class="modal fade" id="modalPreviewBukti" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title mb-0" id="previewBuktiTitle"><i class="fas fa-paperclip me-1 text-primary"></i>Bukti Pembayaran</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+      </div>
+      <div class="modal-body text-center p-2" style="background:#f8fafc;min-height:240px">
+        <img id="previewBuktiImg" src="" alt="Bukti" class="img-fluid rounded d-none" style="max-height:72vh">
+        <iframe id="previewBuktiPdf" src="" class="w-100 rounded border-0 d-none" style="height:72vh"></iframe>
+      </div>
+      <div class="modal-footer py-2">
+        <a id="previewBuktiLink" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+          <i class="fas fa-external-link-alt me-1"></i>Buka di Tab Baru
+        </a>
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+window.bukaPreviewBukti = function(url, judul) {
+  var titleEl = document.getElementById('previewBuktiTitle');
+  var imgEl = document.getElementById('previewBuktiImg');
+  var pdfEl = document.getElementById('previewBuktiPdf');
+  var linkEl = document.getElementById('previewBuktiLink');
+  if (!titleEl || !imgEl || !pdfEl || !linkEl) { window.open(url, '_blank'); return; }
+  titleEl.innerHTML = '<i class="fas fa-paperclip me-1 text-primary"></i><span></span>';
+  titleEl.querySelector('span').textContent = judul || 'Bukti Pembayaran';
+  linkEl.href = url;
+  var isPdf = /\.pdf(\?|$)/i.test(url);
+  if (isPdf) {
+    imgEl.classList.add('d-none'); imgEl.src = '';
+    pdfEl.classList.remove('d-none'); pdfEl.src = url;
+  } else {
+    pdfEl.classList.add('d-none'); pdfEl.src = '';
+    imgEl.classList.remove('d-none'); imgEl.src = url;
+  }
+  new bootstrap.Modal(document.getElementById('modalPreviewBukti')).show();
+};
+document.addEventListener('change', function(e) {
+  var inp = e.target;
+  if (!inp || inp.type !== 'file' || inp.name !== 'bukti_file' || !inp.files || !inp.files[0]) return;
+  var f = inp.files[0];
+  var okExt = /\.(jpe?g|png|webp|pdf)$/i.test(f.name);
+  if (!okExt) {
+    alert('Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.');
+    inp.value = '';
+    return;
+  }
+  if (f.size > 5 * 1024 * 1024) {
+    alert('Ukuran file maksimal 5 MB.');
+    inp.value = '';
+  }
+});
+</script>
 </body>
 </html>

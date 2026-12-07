@@ -13,7 +13,7 @@
     <span class="section-title">Input Pembelian</span>
   </div>
   <div class="card-body">
-  <form method="POST" id="formPengeluaran">
+  <form method="POST" id="formPengeluaran" enctype="multipart/form-data">
     <input type="hidden" name="kas_mode" id="kasModeInput" value="single">
 
     <div class="row g-3">
@@ -484,6 +484,12 @@
           </div>
           <div id="x_journal_note" style="font-size:.76rem"></div>
         </div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label fw-semibold">Unggah Bukti Pembelian / Faktur <span class="text-muted fw-normal">(Opsional)</span></label>
+        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
       </div>
 
       <div class="col-12 d-flex gap-2 justify-content-end">

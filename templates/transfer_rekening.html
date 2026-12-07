@@ -20,7 +20,7 @@
   Jika ada biaya admin, biaya tersebut otomatis dicatat ke <strong>6150 - Beban Administrasi</strong>.
 </div>
 
-<form method="POST" id="formTransfer">
+<form method="POST" id="formTransfer" enctype="multipart/form-data">
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
       <i class="fas fa-right-left text-primary"></i>
@@ -96,6 +96,12 @@
           </div>
         </div>
 
+        <div class="col-12">
+          <label class="form-label fw-semibold">Unggah Bukti Transfer <span class="text-muted fw-normal">(Opsional)</span></label>
+          <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+          <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+        </div>
+
         <div class="col-12 d-flex gap-2 justify-content-end">
           <a href="/" class="btn btn-outline-secondary">Batal</a>
           <button type="submit" class="btn btn-primary">
@@ -138,6 +144,12 @@
             </td>
             <td><a href="/transaksi/{{ r.id }}">{{ r.nomor_tx or ('#' ~ r.id) }}</a></td>
             <td class="text-end pe-3">
+              {% if r.bukti_file %}
+              <button type="button" class="btn btn-xs btn-outline-primary me-1" title="Lihat Bukti Transfer"
+                      onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti Transfer {{ r.nomor_tx or ('#' ~ r.id) }}')">
+                <i class="fas fa-paperclip"></i>
+              </button>
+              {% endif %}
               {% if session.role in ('ADMIN','FINANCE') %}
               <form method="POST" action="/transfer-rekening/{{ r.id }}/hapus" class="d-inline"
                     onsubmit="return confirm('Hapus transfer rekening ini?')">

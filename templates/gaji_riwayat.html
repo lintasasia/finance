@@ -100,6 +100,12 @@
                     <i class="fas fa-money-bill-wave me-1"></i>Bayar
                   </button>
                 {% else %}
+                  {% if row.bukti_bayar %}
+                    <button type="button" class="btn btn-xs btn-outline-primary" title="Lihat Bukti Pembayaran"
+                            onclick="bukaPreviewBukti('/bukti/{{ row.bukti_bayar }}', 'Bukti Bayar THP: {{ row.nama_karyawan|escape }}')">
+                      <i class="fas fa-paperclip"></i>
+                    </button>
+                  {% endif %}
                   <form method="POST" action="/gaji/{{ row.id }}/batal-bayar" class="m-0"
                         onsubmit="return confirm('Kembalikan status gaji {{ row.nama_karyawan }} ke BELUM DIBAYAR?')">
                     <button class="btn btn-xs btn-outline-secondary" title="Batalkan Pembayaran">
@@ -146,7 +152,7 @@
 <div class="modal fade" id="modalBayarGaji" tabindex="-1" aria-labelledby="modalBayarGajiLabel" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
-      <form method="POST" id="formBayarGaji" action="">
+      <form method="POST" id="formBayarGaji" action="" enctype="multipart/form-data">
         <div class="modal-header">
           <h5 class="modal-title" id="modalBayarGajiLabel">
             <i class="fas fa-money-bill-wave text-success me-2"></i>Bayar Gaji Karyawan
@@ -180,6 +186,12 @@
             <label class="form-label fw-semibold small">Catatan Pembayaran (Opsional)</label>
             <input type="text" name="catatan" class="form-control form-control-sm" placeholder="Contoh: Transfer via M-Banking / No. Ref Transaksi">
           </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-semibold small">Unggah Bukti Transfer / Pembayaran (Opsional)</label>
+            <input type="file" name="bukti_file" id="bayarBuktiFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf">
+            <div class="form-text" style="font-size:.72rem">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+          </div>
         </div>
         <div class="modal-footer py-2">
           <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -198,6 +210,7 @@ function bukaModalBayar(payrollId, namaKaryawan, nominalRp, periodeStr) {
   document.getElementById('bayarNamaKaryawan').textContent = namaKaryawan;
   document.getElementById('bayarPeriode').textContent = 'Periode: ' + periodeStr;
   document.getElementById('bayarNominal').textContent = 'Take-Home Pay: ' + nominalRp;
+  var bf = document.getElementById('bayarBuktiFile'); if (bf) bf.value = '';
   
   var modal = new bootstrap.Modal(document.getElementById('modalBayarGaji'));
   modal.show();
