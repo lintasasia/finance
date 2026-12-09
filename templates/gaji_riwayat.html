@@ -100,10 +100,12 @@
                     <i class="fas fa-money-bill-wave me-1"></i>Bayar
                   </button>
                 {% else %}
-                  {% if row.bukti_bayar %}
-                    <button type="button" class="btn btn-xs btn-outline-primary" title="Lihat Bukti Pembayaran"
-                            onclick="bukaPreviewBukti('/bukti/{{ row.bukti_bayar }}', 'Bukti Bayar THP: {{ row.nama_karyawan|escape }}')">
-                      <i class="fas fa-paperclip"></i>
+                  {% set _bf = row.bukti_bayar|bukti_list %}
+                  {% if _bf %}
+                    <button type="button" class="btn btn-xs btn-outline-primary" title="Lihat Bukti Pembayaran ({{ _bf|length }} file)"
+                            data-bukti='{{ _bf|tojson }}'
+                            onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti Bayar THP: {{ row.nama_karyawan|escape }}')">
+                      <i class="fas fa-paperclip"></i>{% if _bf|length > 1 %} <span class="ms-1">{{ _bf|length }}</span>{% endif %}
                     </button>
                   {% endif %}
                   <form method="POST" action="/gaji/{{ row.id }}/batal-bayar" class="m-0"
@@ -189,8 +191,8 @@
 
           <div class="mb-2">
             <label class="form-label fw-semibold small">Unggah Bukti Transfer / Pembayaran (Opsional)</label>
-            <input type="file" name="bukti_file" id="bayarBuktiFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf">
-            <div class="form-text" style="font-size:.72rem">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+            <input type="file" name="bukti_file" id="bayarBuktiFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple>
+            <div class="form-text" style="font-size:.72rem">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB/file, bisa lebih dari 1 file).</div>
           </div>
         </div>
         <div class="modal-footer py-2">

@@ -75,10 +75,12 @@
           <td class="text-end text-success fw-semibold text-rp">{{ r.jumlah|rp }}</td>
           <td class="text-muted">{{ r.catatan or '-' }}</td>
           <td>
-            {% if r.bukti_file %}
+            {% set _bf = r.bukti_file|bukti_list %}
+            {% if _bf %}
             <button type="button" class="btn btn-xs btn-outline-primary"
-                    onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti Pembayaran Hutang')">
-              <i class="fas fa-paperclip me-1"></i>Lihat
+                    data-bukti='{{ _bf|tojson }}'
+                    onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti Pembayaran Hutang')">
+              <i class="fas fa-paperclip me-1"></i>Lihat{% if _bf|length > 1 %} ({{ _bf|length }}){% endif %}
             </button>
             {% else %}-{% endif %}
           </td>

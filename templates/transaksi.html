@@ -105,10 +105,12 @@
             <td class="text-end text-rp fw-semibold">{{ r.total|rp }}</td>
             <td class="text-end pe-3">
               <div class="d-flex gap-1 justify-content-end">
-                {% if r.bukti_file %}
-                <button type="button" class="btn btn-outline-primary btn-xs" title="Lihat Bukti"
-                        onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti {{ r.nomor_tx or ('#' ~ r.id) }}')">
-                  <i class="fas fa-paperclip"></i>
+                {% set _bf = r.bukti_file|bukti_list %}
+                {% if _bf %}
+                <button type="button" class="btn btn-outline-primary btn-xs" title="Lihat Bukti ({{ _bf|length }} file)"
+                        data-bukti='{{ _bf|tojson }}'
+                        onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti {{ r.nomor_tx or ('#' ~ r.id) }}')">
+                  <i class="fas fa-paperclip"></i>{% if _bf|length > 1 %} {{ _bf|length }}{% endif %}
                 </button>
                 {% endif %}
                 <a href="/transaksi/{{ r.id }}" class="btn btn-outline-secondary btn-xs" title="Detail">

@@ -111,8 +111,8 @@
 
         <div class="col-12">
           <label class="form-label fw-semibold">Unggah Bukti Pendanaan <span class="text-muted fw-normal">(Opsional)</span></label>
-          <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
-          <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).</div>
+          <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple>
+          <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB/file, bisa lebih dari 1 file).</div>
         </div>
 
         <div class="col-12 d-flex gap-2 justify-content-end">
@@ -154,10 +154,12 @@
             </td>
             <td class="text-end text-rp fw-semibold">{{ r.nominal|rp }}</td>
             <td class="text-end pe-3">
-              {% if r.bukti_file %}
-              <button type="button" class="btn btn-xs btn-outline-primary me-1" title="Lihat Bukti"
-                      onclick="bukaPreviewBukti('/bukti/{{ r.bukti_file }}', 'Bukti Pendanaan')">
-                <i class="fas fa-paperclip"></i>
+              {% set _bf = r.bukti_file|bukti_list %}
+              {% if _bf %}
+              <button type="button" class="btn btn-xs btn-outline-primary me-1" title="Lihat Bukti ({{ _bf|length }} file)"
+                      data-bukti='{{ _bf|tojson }}'
+                      onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti Pendanaan')">
+                <i class="fas fa-paperclip"></i>{% if _bf|length > 1 %} {{ _bf|length }}{% endif %}
               </button>
               {% endif %}
               <form method="POST" action="/pendanaan/{{ r.id }}/hapus" class="d-inline"

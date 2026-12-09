@@ -28,10 +28,12 @@
         <a href="{% if session.role in ('ADMIN','FINANCE','INVESTOR','DEMO') %}/transaksi{% else %}/daftar-transaksi{% endif %}" class="btn btn-outline-secondary btn-sm">
           <i class="fas fa-arrow-left me-1"></i>Kembali
         </a>
-        {% if j.bukti_file %}
+        {% set _bf = j.bukti_file|bukti_list %}
+        {% if _bf %}
         <button type="button" class="btn btn-outline-primary btn-sm"
-                onclick="bukaPreviewBukti('/bukti/{{ j.bukti_file }}', 'Bukti {{ j.nomor_tx or ('#' ~ j.id) }}')">
-          <i class="fas fa-paperclip me-1"></i>Lihat Bukti
+                data-bukti='{{ _bf|tojson }}'
+                onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti {{ j.nomor_tx or ('#' ~ j.id) }}')">
+          <i class="fas fa-paperclip me-1"></i>Lihat Bukti{% if _bf|length > 1 %} ({{ _bf|length }}){% endif %}
         </button>
         {% endif %}
         {% if is_sale and linked_invoice %}

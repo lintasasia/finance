@@ -208,18 +208,60 @@ def _simpan_bukti_upload(file_storage, required=False, prefix='bukti'):
     return fname
 
 
-def _hapus_bukti_file(fname):
-    if not fname:
-        return
-    clean = os.path.basename(fname)
-    if clean != fname:
-        return
-    p = os.path.join(_bukti_dir(), clean)
+def _parse_bukti_list(val):
+    """Parse kolom bukti_file / bukti_bayar (nama file tunggal atau JSON array) menjadi list nama file."""
+    if not val:
+        return []
+    s = str(val).strip()
+    if not s:
+        return []
+    if s.startswith('['):
+        try:
+            arr = json.loads(s)
+            if isinstance(arr, list):
+                return [str(x).strip() for x in arr if str(x or '').strip()]
+        except Exception:
+            pass
+    return [s]
+
+
+def _simpan_bukti_multi(file_list, required=False, prefix='bukti', max_files=10):
+    """Validasi & simpan satu atau lebih file bukti pembayaran (maks 5 MB/file, maks 10 file).
+    Mengembalikan '' jika kosong, nama file jika 1 file, atau JSON array string jika > 1 file.
+    """
+    valid_files = [f for f in (file_list or []) if f and (f.filename or '').strip()]
+    if not valid_files:
+        if required:
+            raise ValueError('Bukti pembayaran/pengeluaran wajib diunggah (JPG, PNG, WEBP, atau PDF, maks. 5 MB/file).')
+        return ''
+    if len(valid_files) > max_files:
+        raise ValueError(f'Maksimal {max_files} file bukti per transaksi.')
+    saved = []
     try:
-        if os.path.isfile(p):
-            os.remove(p)
-    except OSError:
-        pass
+        for f in valid_files:
+            fn = _simpan_bukti_upload(f, required=False, prefix=prefix)
+            if fn:
+                saved.append(fn)
+    except Exception:
+        for fn in saved:
+            _hapus_bukti_file(fn)
+        raise
+    if not saved:
+        return ''
+    return saved[0] if len(saved) == 1 else json.dumps(saved)
+
+
+def _hapus_bukti_file(val):
+    for fname in _parse_bukti_list(val):
+        clean = os.path.basename(fname)
+        if clean != fname:
+            continue
+        p = os.path.join(_bukti_dir(), clean)
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except OSError:
+            pass
 
 # ── PEMULIHAN PASSWORD (khusus aplikasi desktop) ──────────────────────
 # Banyak pengguna desktop lupa password dan datanya jadi tidak bisa dibuka
@@ -2086,6 +2128,10 @@ def reload_app_prefs():
         pass  # DB belum siap → pakai default
 
 # ---------- FILTERS ----------
+@app.template_filter('bukti_list')
+def bukti_list_filter(v):
+    return _parse_bukti_list(v)
+
 @app.template_filter('rp')
 def rp_filter(v):
     if v is None: v = 0
@@ -9799,7 +9845,7 @@ def pemasukan():
                 return redirect(url_for('pemasukan'))
 
         try:
-            _bukti_pm = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pemasukan')
+            _bukti_pm = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='pemasukan')
         except ValueError as ex:
             conn.rollback()
             return _reject_form(conn, str(ex), 'pemasukan')
@@ -9944,7 +9990,7 @@ def pendanaan():
             return _reject_form(conn, 'Nominal pendanaan harus lebih dari 0.', 'pendanaan')
 
         try:
-            _bukti_pd = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pendanaan')
+            _bukti_pd = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='pendanaan')
         except ValueError as ex:
             return _reject_form(conn, str(ex), 'pendanaan')
 
@@ -10073,7 +10119,7 @@ def transfer_rekening():
             return _reject_form(conn, 'Rekening asal dan tujuan tidak boleh sama.', 'transfer_rekening')
 
         try:
-            _bukti_trf = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='transfer')
+            _bukti_trf = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='transfer')
         except ValueError as ex:
             return _reject_form(conn, str(ex), 'transfer_rekening')
 
@@ -10638,8 +10684,8 @@ def _proses_pengeluaran(conn, ep):
                 conn.execute("UPDATE jurnal SET tx_meta=? WHERE id=?", (json.dumps(_m), jid))
 
         try:
-            _bukti_pg = _simpan_bukti_upload(
-                request.files.get('bukti_file'),
+            _bukti_pg = _simpan_bukti_multi(
+                request.files.getlist('bukti_file'),
                 required=(ep == 'pengeluaran'),
                 prefix=ep
             )
@@ -12017,7 +12063,7 @@ def pelunasan():
             if nominal > sisa + 0.01:
                 return _reject_form(conn, f'Nominal melebihi sisa pinjaman Rp {sisa:,.0f}.', 'pelunasan')
             try:
-                _bukti_pl = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pelunasan')
+                _bukti_pl = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='pelunasan')
             except ValueError as ex:
                 return _reject_form(conn, str(ex), 'pelunasan')
             # Keterangan JANGAN berprefix "Pelunasan piutang: " — prefix itu dipakai
@@ -12050,7 +12096,7 @@ def pelunasan():
         if not is_rekening_kode(conn, akun_kas_kode):
             return _reject_form(conn, 'Rekening kas/bank tidak valid.', 'pelunasan')
         try:
-            _bukti_pl = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pelunasan')
+            _bukti_pl = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='pelunasan')
         except ValueError as ex:
             return _reject_form(conn, str(ex), 'pelunasan')
 
@@ -12268,7 +12314,7 @@ def piutang_bayar(id):
         conn.close(); flash('Piutang sudah lunas atau jumlah tidak valid.', 'warning')
         return redirect(url_for('piutang_list'))
     try:
-        _bukti_bp = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='piutang')
+        _bukti_bp = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='piutang')
     except ValueError as ex:
         return _reject_form(conn, str(ex), 'piutang_list')
     try:
@@ -12535,7 +12581,7 @@ def hutang_bayar(id):
         conn.close(); flash('Hutang sudah lunas atau jumlah tidak valid.', 'warning')
         return redirect(url_for('hutang_list'))
     try:
-        _bukti_bh = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='hutang')
+        _bukti_bh = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='hutang')
     except ValueError as ex:
         return _reject_form(conn, str(ex), 'hutang_list')
     try:
@@ -14909,7 +14955,7 @@ def pajak_setor():
         entries.append((akun_kas_kode, 0, nominal))
 
         try:
-            _bukti_pj = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='pajak')
+            _bukti_pj = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='pajak')
         except ValueError as ex:
             flash(str(ex), 'danger'); conn.close()
             return redirect(url_for('pajak_setor'))
@@ -16671,7 +16717,7 @@ def gaji_bayar(pid):
         ket += f" ({catatan_bayar})"
 
     try:
-        _bukti_gj = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='gaji')
+        _bukti_gj = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='gaji')
     except ValueError as ex:
         conn.close()
         flash(str(ex), 'danger')
@@ -17925,7 +17971,7 @@ def invoice_bayar(id):
               'Masukkan maksimal sebesar sisa.', 'danger')
         return redirect(url_for('invoice_view', id=id))
     try:
-        _bukti_inv = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='invoice')
+        _bukti_inv = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='invoice')
     except ValueError as ex:
         conn.close(); flash(str(ex), 'danger')
         return redirect(url_for('invoice_view', id=id))
@@ -20361,7 +20407,7 @@ def transaksi_baru_form():
             conn.close()
             return render_template('transaksi_form.html', akun_list=akun_list)
         try:
-            _bukti_jr = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='jurnal')
+            _bukti_jr = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='jurnal')
         except ValueError as ex:
             flash(str(ex), 'danger')
             akun_list = conn.execute('SELECT * FROM akun ORDER BY kode').fetchall()
@@ -20830,7 +20876,7 @@ def transaksi_edit(id):
                                    today=date.today().strftime('%Y-%m-%d'))
 
         try:
-            _bukti_jr = _simpan_bukti_upload(request.files.get('bukti_file'), required=False, prefix='jurnal')
+            _bukti_jr = _simpan_bukti_multi(request.files.getlist('bukti_file'), required=False, prefix='jurnal')
         except ValueError as ex:
             flash(str(ex), 'danger')
             lines = conn.execute("""

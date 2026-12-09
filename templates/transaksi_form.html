@@ -133,10 +133,11 @@
 
       <div class="mt-3">
         <label class="form-label fw-semibold">Unggah Bukti / Lampiran <span class="text-muted fw-normal">(Opsional)</span></label>
-        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
-        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB).
-          {% if edit and edit.bukti_file %}
-          | Bukti saat ini: <a href="#" onclick="bukaPreviewBukti('/bukti/{{ edit.bukti_file }}', 'Bukti {{ edit.nomor_tx or ('#' ~ edit.id) }}'); return false;"><i class="fas fa-paperclip me-1"></i>Lihat Bukti</a>
+        <input type="file" name="bukti_file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple>
+        <div class="form-text">Format JPG, PNG, WEBP, atau PDF (maks. 5 MB/file, bisa lebih dari 1 file).
+          {% set _bf = (edit.bukti_file|bukti_list) if edit else [] %}
+          {% if _bf %}
+          | Bukti saat ini: <a href="#" data-bukti='{{ _bf|tojson }}' onclick="bukaPreviewBukti(JSON.parse(this.dataset.bukti).map(function(f){return '/bukti/'+f;}), 'Bukti {{ edit.nomor_tx or ('#' ~ edit.id) }}'); return false;"><i class="fas fa-paperclip me-1"></i>Lihat Bukti ({{ _bf|length }} file)</a>
           {% endif %}
         </div>
       </div>

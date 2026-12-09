@@ -3392,6 +3392,68 @@ document.addEventListener('DOMContentLoaded', function(){
   render();
 })();
 </script>
+<style>
+.bukti-dz {
+  position: relative;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: .5rem;
+  background: #f8fafc;
+  padding: .75rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.bukti-dz:hover, .bukti-dz.dragover {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+.bukti-dz.bukti-dz-sm {
+  padding: .45rem .75rem;
+  font-size: .8rem;
+}
+.bukti-dz-input {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.bukti-dz-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .45rem;
+  justify-content: center;
+}
+.bukti-dz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: .375rem;
+  padding: .2rem .45rem;
+  font-size: .74rem;
+  color: #1e293b;
+  max-width: 240px;
+}
+.bukti-dz-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bukti-dz-rm {
+  border: 0;
+  background: none;
+  color: #dc2626;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0 .15rem;
+  cursor: pointer;
+}
+</style>
 <div class="modal fade" id="modalPreviewBukti" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
@@ -3399,6 +3461,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <h6 class="modal-title mb-0" id="previewBuktiTitle"><i class="fas fa-paperclip me-1 text-primary"></i>Bukti Pembayaran</h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
       </div>
+      <div id="previewBuktiTabs" class="px-3 pt-2 pb-1 bg-light border-bottom d-none flex-wrap gap-1"></div>
       <div class="modal-body text-center p-2" style="background:#f8fafc;min-height:240px">
         <img id="previewBuktiImg" src="" alt="Bukti" class="img-fluid rounded d-none" style="max-height:72vh">
         <iframe id="previewBuktiPdf" src="" class="w-100 rounded border-0 d-none" style="height:72vh"></iframe>
@@ -3413,40 +3476,189 @@ document.addEventListener('DOMContentLoaded', function(){
   </div>
 </div>
 <script>
-window.bukaPreviewBukti = function(url, judul) {
+window.bukaPreviewBukti = function(urlsOrUrl, judul) {
+  var list = Array.isArray(urlsOrUrl) ? urlsOrUrl.filter(Boolean) : (urlsOrUrl ? [urlsOrUrl] : []);
+  if (!list.length) return;
   var titleEl = document.getElementById('previewBuktiTitle');
+  var tabsEl = document.getElementById('previewBuktiTabs');
   var imgEl = document.getElementById('previewBuktiImg');
   var pdfEl = document.getElementById('previewBuktiPdf');
   var linkEl = document.getElementById('previewBuktiLink');
-  if (!titleEl || !imgEl || !pdfEl || !linkEl) { window.open(url, '_blank'); return; }
+  if (!titleEl || !imgEl || !pdfEl || !linkEl) { window.open(list[0], '_blank'); return; }
   titleEl.innerHTML = '<i class="fas fa-paperclip me-1 text-primary"></i><span></span>';
-  titleEl.querySelector('span').textContent = judul || 'Bukti Pembayaran';
-  linkEl.href = url;
-  var isPdf = /\.pdf(\?|$)/i.test(url);
-  if (isPdf) {
-    imgEl.classList.add('d-none'); imgEl.src = '';
-    pdfEl.classList.remove('d-none'); pdfEl.src = url;
-  } else {
-    pdfEl.classList.add('d-none'); pdfEl.src = '';
-    imgEl.classList.remove('d-none'); imgEl.src = url;
+  titleEl.querySelector('span').textContent = (judul || 'Bukti Pembayaran') + (list.length > 1 ? ' (' + list.length + ' file)' : '');
+  function showIdx(idx) {
+    var url = list[idx];
+    linkEl.href = url;
+    var isPdf = /\.pdf(\?|$)/i.test(url);
+    if (isPdf) {
+      imgEl.classList.add('d-none'); imgEl.src = '';
+      pdfEl.classList.remove('d-none'); pdfEl.src = url;
+    } else {
+      pdfEl.classList.add('d-none'); pdfEl.src = '';
+      imgEl.classList.remove('d-none'); imgEl.src = url;
+    }
+    if (tabsEl) {
+      var btns = tabsEl.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('btn-primary', i === idx);
+        btns[i].classList.toggle('btn-outline-secondary', i !== idx);
+      }
+    }
   }
+  if (tabsEl) {
+    tabsEl.innerHTML = '';
+    if (list.length > 1) {
+      tabsEl.classList.remove('d-none');
+      tabsEl.classList.add('d-flex');
+      list.forEach(function(_, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-xs ' + (i === 0 ? 'btn-primary' : 'btn-outline-secondary');
+        b.textContent = 'File ' + (i + 1);
+        b.addEventListener('click', function() { showIdx(i); });
+        tabsEl.appendChild(b);
+      });
+    } else {
+      tabsEl.classList.add('d-none');
+      tabsEl.classList.remove('d-flex');
+    }
+  }
+  showIdx(0);
   new bootstrap.Modal(document.getElementById('modalPreviewBukti')).show();
 };
-document.addEventListener('change', function(e) {
-  var inp = e.target;
-  if (!inp || inp.type !== 'file' || inp.name !== 'bukti_file' || !inp.files || !inp.files[0]) return;
-  var f = inp.files[0];
-  var okExt = /\.(jpe?g|png|webp|pdf)$/i.test(f.name);
-  if (!okExt) {
-    alert('Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.');
-    inp.value = '';
-    return;
+
+(function() {
+  var MAX_FILES = 10;
+  var MAX_SIZE = 5 * 1024 * 1024;
+  function fmtSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
   }
-  if (f.size > 5 * 1024 * 1024) {
-    alert('Ukuran file maksimal 5 MB.');
-    inp.value = '';
+  function setupDropzone(inp) {
+    if (!inp || inp.dataset.dzReady === '1') return;
+    inp.dataset.dzReady = '1';
+    inp.multiple = true;
+    var isSmall = inp.classList.contains('form-control-sm') || !!inp.closest('.modal');
+    var dz = document.createElement('div');
+    dz.className = 'bukti-dz' + (isSmall ? ' bukti-dz-sm' : '');
+    var promptEl = document.createElement('div');
+    promptEl.className = 'text-muted';
+    promptEl.innerHTML = '<i class="fas fa-cloud-upload-alt text-primary me-1"></i>' +
+      '<span>Seret &amp; lepas file ke sini, atau <strong class="text-primary">klik untuk pilih</strong> (bisa lebih dari 1 file)</span>';
+    var listEl = document.createElement('div');
+    listEl.className = 'bukti-dz-list d-none';
+    inp.parentNode.insertBefore(dz, inp);
+    dz.appendChild(promptEl);
+    dz.appendChild(listEl);
+    dz.appendChild(inp);
+    inp.className = 'bukti-dz-input';
+
+    var dt = new DataTransfer();
+    function renderList() {
+      listEl.innerHTML = '';
+      if (!dt.files.length) {
+        listEl.classList.add('d-none');
+        return;
+      }
+      listEl.classList.remove('d-none');
+      for (var i = 0; i < dt.files.length; i++) {
+        (function(idx, file) {
+          var chip = document.createElement('div');
+          chip.className = 'bukti-dz-chip';
+          var icon = /\.pdf$/i.test(file.name) ? 'fa-file-pdf text-danger' : 'fa-file-image text-primary';
+          var lbl = document.createElement('span');
+          lbl.textContent = file.name + ' (' + fmtSize(file.size) + ')';
+          lbl.title = file.name;
+          var rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'bukti-dz-rm';
+          rm.innerHTML = '&times;';
+          rm.title = 'Hapus file ini';
+          rm.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            var next = new DataTransfer();
+            for (var j = 0; j < dt.files.length; j++) {
+              if (j !== idx) next.items.add(dt.files[j]);
+            }
+            dt = next;
+            inp.files = dt.files;
+            renderList();
+          });
+          chip.innerHTML = '<i class="fas ' + icon + '"></i>';
+          chip.appendChild(lbl);
+          chip.appendChild(rm);
+          listEl.appendChild(chip);
+        })(i, dt.files[i]);
+      }
+    }
+    function addFiles(files) {
+      var errs = [];
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        if (!/\.(jpe?g|png|webp|pdf)$/i.test(f.name)) {
+          errs.push(f.name + ': format harus JPG, PNG, WEBP, atau PDF.');
+          continue;
+        }
+        if (f.size > MAX_SIZE) {
+          errs.push(f.name + ': ukuran melebihi 5 MB.');
+          continue;
+        }
+        var dup = false;
+        for (var j = 0; j < dt.files.length; j++) {
+          var ex = dt.files[j];
+          if (ex.name === f.name && ex.size === f.size && ex.lastModified === f.lastModified) { dup = true; break; }
+        }
+        if (dup) continue;
+        if (dt.files.length >= MAX_FILES) {
+          errs.push('Maksimal ' + MAX_FILES + ' file per transaksi.');
+          break;
+        }
+        dt.items.add(f);
+      }
+      inp.files = dt.files;
+      renderList();
+      if (errs.length) alert(errs.join('\n'));
+    }
+    inp._resetBuktiDz = function() {
+      dt = new DataTransfer();
+      inp.value = '';
+      renderList();
+    };
+    dz.addEventListener('click', function(ev) {
+      if (ev.target && ev.target.closest('.bukti-dz-rm')) return;
+      inp.click();
+    });
+    inp.addEventListener('change', function() {
+      if (inp.files && inp.files.length) addFiles(inp.files);
+    });
+    dz.addEventListener('dragover', function(ev) {
+      ev.preventDefault();
+      dz.classList.add('dragover');
+    });
+    dz.addEventListener('dragleave', function() {
+      dz.classList.remove('dragover');
+    });
+    dz.addEventListener('drop', function(ev) {
+      ev.preventDefault();
+      dz.classList.remove('dragover');
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        addFiles(ev.dataTransfer.files);
+      }
+    });
+    var frm = inp.closest('form');
+    if (frm) frm.addEventListener('reset', function() { setTimeout(inp._resetBuktiDz, 0); });
+    var mdl = inp.closest('.modal');
+    if (mdl) mdl.addEventListener('show.bs.modal', function() { inp._resetBuktiDz(); });
   }
-});
+  function initAll() {
+    var inputs = document.querySelectorAll('input[type="file"][name="bukti_file"]');
+    for (var i = 0; i < inputs.length; i++) setupDropzone(inputs[i]);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAll);
+  else initAll();
+})();
 </script>
 </body>
 </html>
